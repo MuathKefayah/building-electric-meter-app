@@ -1,0 +1,41 @@
+type Building @table {
+  name: String!
+  address: String!
+  managerContact: String
+}
+
+type Unit @table {
+  unitNumber: String!
+  tenantName: String!
+  building: Building!
+}
+
+type Meter @table {
+  serialNumber: String!
+  type: String! # "MASTER" or "SUB"
+  currentReading: Float
+  unit: Unit
+  building: Building!
+}
+
+type Reading @table {
+  value: Float!
+  timestamp: Timestamp!
+  readingType: String! # "AUTOMATIC" or "MANUAL"
+  meter: Meter!
+}
+
+type BillingCycle @table {
+  startDate: Date!
+  endDate: Date!
+  totalAmount: Float!
+  status: String!
+  building: Building!
+}
+
+type Invoice @table {
+  amountDue: Float!
+  isPaid: Boolean!
+  unit: Unit!
+  billingCycle: BillingCycle!
+}
