@@ -17,13 +17,22 @@ const MONTHS = [
   "ديسمبر",
 ];
 
+// قائمة السنوات ثابتة: من 2026 ولمدة 11 سنة (2026 ... 2036)
+const START_YEAR = 2026;
+const YEARS_COUNT = 11;
+
 export const ManageTab = observer(function ManageTab() {
   const { data, busy } = store;
   const currentDate = new Date();
-  const firstYear = Math.max(2026, currentDate.getFullYear());
-  const years = Array.from({ length: 11 }, (_, index) => firstYear + index);
+  const years = Array.from(
+    { length: YEARS_COUNT },
+    (_, index) => START_YEAR + index
+  );
   const [month, setMonth] = useState(() => MONTHS[currentDate.getMonth()]);
-  const [year, setYear] = useState(() => String(firstYear));
+  const [year, setYear] = useState(() => {
+    const y = currentDate.getFullYear();
+    return String(y >= START_YEAR && y < START_YEAR + YEARS_COUNT ? y : START_YEAR);
+  });
   const [reading, setReading] = useState("");
   const [occMap, setOccMap] = useState(() =>
     Object.fromEntries(data.apartments.map((_, i) => [i, true]))
