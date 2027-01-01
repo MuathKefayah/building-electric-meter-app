@@ -1,11 +1,35 @@
 import React, { useState } from "react";
 import { observer } from "mobx-react-lite";
-import { store, fmt, isOccupied } from "../store";
+import { store, fmt, isOccupied, readingPrice } from "../store";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 export const HistoryTab = observer(function HistoryTab() {
   const { data, canEdit, historyRows } = store;
   const [paymentDialog, setPaymentDialog] = useState(null);
+  const [readingDialog, setReadingDialog] = useState(null);
+  const [resetKey, setResetKey] = useState(0);
+
+  function onReadingBlur(r, value) {
+    if (parseFloat(value) === r.reading) return;
+    const e = store.validateReadingValue(r.id, value);
+    if (e) {
+      store.showToast(e);
+      setResetKey((k) => k + 1);
+      return;
+    }
+    setReadingDialog({ id: r.id, month: r.month, oldVal: r.reading, newVal: parseFloat(value) });
+  }
+  function cancelReading() {
+    setReadingDialog(null);
+    setResetKey((k) => k + 1);
+  }
+  function confirmReading() {
+    if (!readingDialog) return;
+    const e = store.setReadingValue(readingDialog.id, readingDialog.newVal);
+    if (e) store.showToast(e);
+    setReadingDialog(null);
+    setResetKey((k) => k + 1);
+  }
 
   function confirmPaymentAction() {
     if (!paymentDialog) return;
@@ -42,10 +66,39 @@ export const HistoryTab = observer(function HistoryTab() {
             </div>
             <div className="hist-nums">
               <span>
-                القراءة: <b>{fmt(r.reading)}</b>
+                القراءة:{" "}
+                {canEdit ? (
+                  <input
+                    className="month-input-light"
+                    style={{ width: 90 }}
+                    type="number"
+                    step="0.01"
+                    defaultValue={r.reading}
+                    key={r.id + ":r:" + r.reading + ":" + resetKey}
+                    onBlur={(e) => onReadingBlur(r, e.target.value)}
+                  />
+                ) : (
+                  <b>{fmt(r.reading)}</b>
+                )}
               </span>
               <span>
                 الاستهلاك: <b>{fmt(consumption)}</b>
+              </span>
+              <span>
+                سعر الوحدة:{" "}
+                {canEdit ? (
+                  <input
+                    className="month-input-light"
+                    style={{ width: 70 }}
+                    type="number"
+                    step="0.001"
+                    defaultValue={readingPrice(r, data.pricePerKwh)}
+                    key={r.id + ":" + readingPrice(r, data.pricePerKwh)}
+                    onBlur={(e) => store.setReadingPrice(r.id, e.target.value)}
+                  />
+                ) : (
+                  <b>{readingPrice(r, data.pricePerKwh)}</b>
+                )}
               </span>
               <span>
                 الفاتورة: <b>{fmt(total)}</b>
@@ -134,6 +187,22 @@ export const HistoryTab = observer(function HistoryTab() {
           ))
         )}
       </div>
+      <ConfirmDialog
+        open={!!readingDialog}
+        title="تأكيد تعديل قراءة سابقة"
+        message="تعديل هذه القراءة يغيّر استهلاك هذا الشهر والشهر الذي بعده، وتُعاد الفواتير والأرصدة تلقائيًا. الدفعات المسجلة لا تُحذف."
+        details={readingDialog && (
+          <>
+            <span>{readingDialog.month}</span>
+            <strong>{fmt(readingDialog.oldVal)} ← {fmt(readingDialog.newVal)}</strong>
+          </>
+        )}
+        confirmText="نعم، عدّل القراءة"
+        tone="danger"
+        onConfirm={confirmReading}
+        onCancel={cancelReading}
+        busy={store.busy}
+      />
       <ConfirmDialog
         open={!!paymentDialog}
         title={paymentDialog?.type === "undo" ? "التراجع عن السداد" : "تأكيد تسجيل السداد"}

@@ -34,13 +34,14 @@ export const ManageTab = observer(function ManageTab() {
     return String(y >= START_YEAR && y < START_YEAR + YEARS_COUNT ? y : START_YEAR);
   });
   const [reading, setReading] = useState("");
+  const [price, setPrice] = useState(() => String(data.pricePerKwh));
   const [occMap, setOccMap] = useState(() =>
     Object.fromEntries(data.apartments.map((_, i) => [i, true]))
   );
   const [err, setErr] = useState("");
 
   function submit() {
-    const e = store.addReading(`${month} ${year}`, reading, occMap);
+    const e = store.addReading(`${month} ${year}`, reading, occMap, price);
     if (e) {
       setErr(e);
     } else {
@@ -92,6 +93,20 @@ export const ManageTab = observer(function ManageTab() {
           </div>
         </div>
         <div className="form-row">
+          <label htmlFor="reading-price">سعر الوحدة لهذا الشهر (لكل 1 kWh)</label>
+          <input
+            id="reading-price"
+            type="number"
+            step="0.001"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+          <div className="occ-hint">
+            إذا غيّرت السعر هنا يُطبَّق على هذا الشهر وما بعده فقط، والأشهر
+            السابقة تبقى بسعرها.
+          </div>
+        </div>
+        <div className="form-row">
           <label>الشقق المسكونة هذا الشهر</label>
           <div className="occ-hint">
             ألغِ التحديد عن أي شقة كانت فارغة هذا الشهر، وستُقسّم الفاتورة على
@@ -120,15 +135,6 @@ export const ManageTab = observer(function ManageTab() {
 
       <div className="card">
         <div className="card-title">الإعدادات</div>
-        <div className="form-row">
-          <label>سعر الوحدة (لكل 1 kWh)</label>
-          <input
-            type="number"
-            step="0.01"
-            defaultValue={data.pricePerKwh}
-            onBlur={(e) => store.setPrice(e.target.value)}
-          />
-        </div>
         <div className="form-row">
           <label>أسماء الشقق</label>
           {data.apartments.map((a, idx) => (

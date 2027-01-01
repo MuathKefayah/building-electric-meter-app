@@ -65,6 +65,14 @@ export function fmt(n) {
   });
 }
 
+// سعر الوحدة المعتمد لقراءة معيّنة: السعر المحفوظ معها، وإلا السعر العام.
+export function readingPrice(reading, fallback) {
+  const p = Number(reading && reading.price);
+  return reading && reading.price !== undefined && reading.price !== null && Number.isFinite(p)
+    ? p
+    : Number(fallback) || 0;
+}
+
 export function isOccupied(reading, idx) {
   return !(reading.occupied && reading.occupied[idx] === false);
 }
@@ -289,7 +297,7 @@ class BuildingStore {
     const cur = this.data.readings[i];
     const prev = i > 0 ? this.data.readings[i - 1] : null;
     const consumption = prev ? cur.reading - prev.reading : null;
-    const total = consumption !== null ? consumption * this.data.pricePerKwh : null;
+    const total = consumption !== null ? consumption * readingPrice(cur, this.data.pricePerKwh) : null;
     let occCount = 0;
     this.data.apartments.forEach((_, idx) => {
       if (isOccupied(cur, idx)) occCount++;
@@ -369,10 +377,52 @@ class BuildingStore {
     this.data.apartments[idx].name = name || this.data.apartments[idx].name;
     this._persist("تم حفظ اسم الشقة");
   }
+  // يثبّت السعر الحالي على كل القراءات التي لا تحمل سعرًا خاصًا بها،
+  // حتى لا يتغيّر حساب الأشهر السابقة عند تغيير السعر العام.
+  _freezeExistingPrices() {
+    const old = this.data.pricePerKwh;
+    this.data.readings.forEach((r) => {
+      if (r.price === undefined || r.price === null) r.price = old;
+    });
+  }
   setPrice(val) {
     const v = parseFloat(val);
-    this.data.pricePerKwh = isNaN(v) ? 0 : v;
-    this._persist("تم حفظ سعر الوحدة");
+    const next = isNaN(v) ? 0 : v;
+    if (next === this.data.pricePerKwh) return;
+    this._freezeExistingPrices();
+    this.data.pricePerKwh = next;
+    this._persist("تم حفظ سعر الوحدة. يُطبَّق على القراءات الجديدة فقط");
+  }
+  // يتحقق من قيمة قراءة معدّلة: لا تقل عن السابقة ولا تزيد عن التالية.
+  validateReadingValue(readingId, val) {
+    const idx = this.data.readings.findIndex((x) => x.id === readingId);
+    if (idx < 0) return "القراءة غير موجودة";
+    const v = parseFloat(val);
+    if (!Number.isFinite(v)) return "أدخل رقم قراءة صحيح";
+    const prev = idx > 0 ? this.data.readings[idx - 1] : null;
+    const next = this.data.readings[idx + 1];
+    if (prev && v < prev.reading)
+      return "القراءة يجب ألا تقل عن قراءة الشهر السابق (" + fmt(prev.reading) + ")";
+    if (next && v > next.reading)
+      return "القراءة يجب ألا تزيد عن قراءة الشهر التالي (" + fmt(next.reading) + ")";
+    return null;
+  }
+  // تعديل قراءة شهر سابق. الدفعات المسجلة لا تُمس، وتُعاد الحسابات تلقائيًا.
+  setReadingValue(readingId, val) {
+    const e = this.validateReadingValue(readingId, val);
+    if (e) return e;
+    const r = this.data.readings.find((x) => x.id === readingId);
+    r.reading = parseFloat(val);
+    this._persist("تم تعديل القراءة وإعادة حساب الفواتير");
+    return null;
+  }
+  setReadingPrice(readingId, val) {
+    const r = this.data.readings.find((x) => x.id === readingId);
+    const v = parseFloat(val);
+    if (!r || isNaN(v) || v < 0) return;
+    if (Number(r.price) === v) return;
+    r.price = v;
+    this._persist("تم تحديث سعر الوحدة لهذا الشهر");
   }
   toggleOccupied(readingId, idx) {
     const r = this.data.readings.find((x) => x.id === readingId);
@@ -387,9 +437,11 @@ class BuildingStore {
     r.month = month || r.month;
     this._persist("تم تحديث اسم الشهر");
   }
-  addReading(month, readingVal, occupiedMap) {
+  addReading(month, readingVal, occupiedMap, priceVal) {
     const v = parseFloat(readingVal);
     if (isNaN(v)) return "أدخل رقم قراءة صحيح";
+    const price = priceVal === undefined ? this.data.pricePerKwh : parseFloat(priceVal);
+    if (!Number.isFinite(price) || price < 0) return "أدخل سعر وحدة صحيح";
     const last = this.data.readings[this.data.readings.length - 1];
     if (last && v < last.reading) {
       return (
@@ -398,10 +450,15 @@ class BuildingStore {
         ")"
       );
     }
+    if (price !== this.data.pricePerKwh) {
+      this._freezeExistingPrices();
+      this.data.pricePerKwh = price;
+    }
     this.data.readings.push({
       id: "r" + Date.now(),
       month: month || `قراءة ${this.data.readings.length + 1}`,
       reading: v,
+      price,
       occupied: occupiedMap,
     });
     this._persist("تم حفظ القراءة الجديدة");

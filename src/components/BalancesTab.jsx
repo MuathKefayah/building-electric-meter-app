@@ -58,8 +58,8 @@ export const BalancesTab = observer(function BalancesTab() {
             text = "متبقٍ عليه: " + fmt(t.balance);
             color = "var(--red)";
           } else {
-            text = "له رصيد دائن: " + fmt(-t.balance);
-            color = "var(--slate)";
+            text = "مسدد بالكامل، وله رصيد دائن: " + fmt(-t.balance);
+            color = "var(--green)";
           }
           return (
             <div className="apt-row" key={idx}>
@@ -70,7 +70,7 @@ export const BalancesTab = observer(function BalancesTab() {
         })}
         <div className="foot-note">
           إجمالي المستحق منذ البداية مقارنة بإجمالي ما تم استلامه فعليًا من كل
-          شقة. الرصيد الدائن يعني أن الشقة دفعت أكثر مما عليها ويُخصم تلقائيًا
+          شقة. «مسدد بالكامل، وله رصيد دائن» يعني أن الشقة دفعت أكثر مما عليها ويُخصم تلقائيًا
           من مستحقات الأشهر القادمة.
         </div>
       </div>
